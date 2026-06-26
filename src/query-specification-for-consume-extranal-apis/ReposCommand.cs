@@ -29,10 +29,20 @@ public class ReposCommand : AsyncCommand<ReposCommand.Settings>
     {
         AnsiConsole.MarkupLine("[green]Executing 'repos' command...[/]");
 
-        if (!string.IsNullOrEmpty(settings.Token))
+        // Retrieve token from command argument or fallback to environment variables
+        var token = settings.Token 
+                    ?? Environment.GetEnvironmentVariable("GITHUB_TOKEN") 
+                    ?? Environment.GetEnvironmentVariable("GITHUB_PAT")
+                    ?? Environment.GetEnvironmentVariable("GH_TOKEN");
+
+        if (!string.IsNullOrEmpty(token))
         {
-            AnsiConsole.MarkupLine("[yellow]Using provided token...[/]");
-            _githubApiClient.setToken(settings.Token);
+            AnsiConsole.MarkupLine("[yellow]Using GitHub authentication token...[/]");
+            _githubApiClient.setToken(token);
+        }
+        else
+        {
+            AnsiConsole.MarkupLine("[grey]No authentication token provided. Operating under anonymous rate limits.[/]");
         }
 
         var table = new Table();
@@ -43,27 +53,49 @@ public class ReposCommand : AsyncCommand<ReposCommand.Settings>
         var repoCount = 0;
         var limit = settings.Rows ?? 20;
 
-        await foreach (var repo in _githubApiClient.QueryReposAsync())
+        try
         {
-            repoCount++;
-            table.AddRow(
-                repoCount.ToString(),
-                repo.Name,
-                repo.Owner,
-                repo.Language ?? "[grey]N/A[/]",
-                repo.LastModified.ToString("yyyy-MM-dd HH:mm:ss"),
-                repo.StarsCount.ToString("N0"),
-                repo.ForksCount.ToString("N0")
-            );
-            
-            if (repoCount >= limit)
+            await foreach (var repo in _githubApiClient.QueryReposAsync().WithCancellation(cancellationToken))
             {
-                break;
+                repoCount++;
+                table.AddRow(
+                    repoCount.ToString(),
+                    repo.Name,
+                    repo.Owner,
+                    repo.Language ?? "[grey]N/A[/]",
+                    repo.LastModified.ToString("yyyy-MM-dd HH:mm:ss"),
+                    repo.StarsCount.ToString("N0"),
+                    repo.ForksCount.ToString("N0")
+                );
+                
+                if (repoCount >= limit)
+                {
+                    break;
+                }
             }
+
+            if (repoCount == 0)
+            {
+                AnsiConsole.MarkupLine("[yellow]No repositories found matching the search criteria.[/]");
+                return 0;
+            }
+
+            AnsiConsole.WriteLine(); 
+            AnsiConsole.Write(table); 
+            return 0;
         }
-        
-        AnsiConsole.WriteLine(); 
-        AnsiConsole.Write(table); 
-        return 0;
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            AnsiConsole.WriteLine();
+            AnsiConsole.MarkupLine("[red]Error: Access forbidden. You may have hit GitHub's API rate limit.[/]");
+            AnsiConsole.MarkupLine("[yellow]Please provide a GitHub Personal Access Token (PAT) using the --token option or by setting the GITHUB_TOKEN environment variable.[/]");
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            AnsiConsole.WriteLine();
+            AnsiConsole.MarkupLine($"[red]Error fetching repositories: {ex.Message}[/]");
+            return 1;
+        }
     }
 }

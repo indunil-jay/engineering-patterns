@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 
 namespace query_specification_for_consume_extranal_apis;
 
@@ -14,29 +15,44 @@ public class GithubApiClient
 
     public void setToken(string token)
     {
+        // Normalize token by removing common authentication scheme prefixes if present
+        if (token.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            token = token.Substring(7).Trim();
+        }
+        else if (token.StartsWith("token ", StringComparison.OrdinalIgnoreCase))
+        {
+            token = token.Substring(6).Trim();
+        }
+        else
+        {
+            token = token.Trim();
+        }
+
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
-    public async IAsyncEnumerable<Repo> QueryReposAsync()
+    public async IAsyncEnumerable<Repo> QueryReposAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         int reposPerPage = 10;
         var page = 1;
 
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var url = $"https://api.github.com/search/repositories?" +
                       $"q=language:csharp+stars:>10&" +
                       $"sort=stars&order=desc&" +
                       $"page={page}&per_page={reposPerPage}";
           
             var request = new HttpRequestMessage(HttpMethod.Get, url);
-            // GitHub API requires a User-Agent header
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue("RepoSearchAgent", "1.0"));
             
-            var response = await _httpClient.SendAsync(request);
+            var response = await _httpClient.SendAsync(request, cancellationToken);
             response.EnsureSuccessStatusCode();
             
-            var content = await response.Content.ReadAsStringAsync();
+            var content = await response.Content.ReadAsStringAsync(cancellationToken);
             using var json = JsonDocument.Parse(content);
             
             if (!json.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
@@ -47,7 +63,9 @@ public class GithubApiClient
             var itemCount = 0;
             foreach (var item in items.EnumerateArray())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 itemCount++;
+                
                 var owner = item.GetProperty("owner").GetProperty("login").GetString() ?? string.Empty;
                 var name = item.GetProperty("name").GetString() ?? string.Empty;
                 var language = item.TryGetProperty("language", out var langProp) ? langProp.GetString() : null;
