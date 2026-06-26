@@ -1,0 +1,11 @@
+{
+  "name": "git-helper",
+  "version": "1.0.0",
+  "permissions": [
+    "workspace:read"
+  ],
+  "globs": [
+    ".gitignore",
+    "*.md"
+  ]
+}
