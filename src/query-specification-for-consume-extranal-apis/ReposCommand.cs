@@ -53,9 +53,12 @@ public class ReposCommand : AsyncCommand<ReposCommand.Settings>
         var repoCount = 0;
         var limit = settings.Rows ?? 20;
 
+        var query = new RepoQuery().Where(RepoFilter.Language("F#")).Where(RepoFilter.Stars(10))
+            .SortByDescending(RepoSort.Forks);
+
         try
         {
-            await foreach (var repo in _githubApiClient.QueryReposAsync().WithCancellation(cancellationToken))
+            await foreach (var repo in _githubApiClient.QueryReposAsync(query,cancellationToken))
             {
                 repoCount++;
                 table.AddRow(

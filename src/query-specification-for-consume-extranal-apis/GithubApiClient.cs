@@ -32,18 +32,16 @@ public class GithubApiClient
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
-    public async IAsyncEnumerable<Repo> QueryReposAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<Repo> QueryReposAsync(RepoQuery query,CancellationToken cancellationToken)
     {
         int reposPerPage = 10;
         var page = 1;
 
         while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var url = $"https://api.github.com/search/repositories?" +
-                      $"q=language:csharp+stars:>10&" +
-                      $"sort=stars&order=desc&" +
+                      $"{(query.HasQuery ? query.QueryClause + "&" : string.Empty)}" +
+                      $"{(query.HasSortOrder ? $"{query.SortClause}&{query.OrderClause}&" : string.Empty)}" +
                       $"page={page}&per_page={reposPerPage}";
           
             var request = new HttpRequestMessage(HttpMethod.Get, url);
