@@ -9,13 +9,13 @@ serviceCollection.AddHttpClient<GithubApiClient>();
 
 // Register TypeRegistrar to hook Microsoft.Extensions.DependencyInjection with Spectre.Console
 var registrar = new TypeRegistrar(serviceCollection);
-var app = new CommandApp(registrar);
+
+// Set ReposCommand as the default command so it runs automatically
+var app = new CommandApp<ReposCommand>(registrar);
 
 app.Configure(config =>
 {
-    // Register the repos command
-    config.AddCommand<ReposCommand>("repos")
-        .WithDescription("Fetch and display popular C# repositories from GitHub.");
+    config.SetApplicationName("query-specification-for-consume-extranal-apis");
 });
 
 return await app.RunAsync(args);
